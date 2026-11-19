@@ -4,6 +4,11 @@ import { useI18n } from '../i18n'
 import LanguageSwitcher from './LanguageSwitcher.vue'
 import ThemeToggle from './ThemeToggle.vue'
 
+defineProps({
+  // Header links that didn't fit the row.
+  links: { type: Array, default: () => [] },
+})
+
 const emit = defineEmits(['add-photo'])
 
 const { t } = useI18n()
@@ -67,6 +72,18 @@ onBeforeUnmount(() => {
 
     <transition name="tools-menu-pop">
       <div v-if="open" class="header-tools-menu__panel" role="menu">
+        <nav v-if="links.length" class="header-tools-menu__links">
+          <RouterLink
+            v-for="link in links"
+            :key="link.key"
+            class="header-tools-menu__link"
+            :to="link.to"
+            role="menuitem"
+            @click="close"
+          >
+            {{ link.label }}
+          </RouterLink>
+        </nav>
         <div class="header-tools-menu__group">
           <span class="header-tools-menu__label">{{ t('language') }}</span>
           <LanguageSwitcher layout="segmented" />
@@ -142,6 +159,34 @@ onBeforeUnmount(() => {
 .header-tools-menu__group {
   display: grid;
   gap: 8px;
+}
+
+.header-tools-menu__links {
+  display: grid;
+  gap: 2px;
+  margin: -6px -6px 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid $line;
+}
+
+.header-tools-menu__link {
+  padding: 9px 10px;
+  border-radius: 10px;
+  color: $ink;
+  font-size: 0.9286rem;
+  font-weight: 500;
+  text-decoration: none;
+  @include interactive((background));
+
+  &:hover {
+    background: rgba($ink, 0.05);
+  }
+
+  &.router-link-exact-active {
+    font-weight: 700;
+  }
+
+  @include focus-ring(rgba($primary, 0.4), 2px);
 }
 
 .header-tools-menu__group--row {
@@ -227,6 +272,18 @@ onBeforeUnmount(() => {
 
   .header-tools-menu__label {
     color: #98a0ae;
+  }
+
+  .header-tools-menu__links {
+    border-bottom-color: #2a313d;
+  }
+
+  .header-tools-menu__link {
+    color: #e7ebf3;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
   }
 
   .header-tools-menu__action {

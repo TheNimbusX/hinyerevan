@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { removeStuckUiOverlays, isInAppBrowser } from './utils/overlayCleanup'
 import { HOME_MAP_RESTORE_KEY } from './utils/navigationRestore'
@@ -115,6 +115,70 @@ const photosNavLabel = computed(() => {
 
 const videosNavLabel = computed(() =>
   videosPublishedCount.value ? t('videosMenu', { count: formatCount(videosPublishedCount.value) }) : '',
+)
+
+const navItems = computed(() =>
+  [
+    { key: 'photos', to: '/photos', label: photosNavLabel.value, cls: 'main-nav-link--photos' },
+    videosNavLabel.value && {
+      key: 'videos',
+      to: { path: '/photos', query: { media: 'video' } },
+      label: videosNavLabel.value,
+      cls: 'main-nav-link--videos',
+    },
+    { key: 'random', to: '/photos/random', label: t('randomPhoto') },
+    { key: 'news', to: '/news', label: t('news'), cls: 'main-nav-link--secondary' },
+    { key: 'about', to: '/pages/aboutus', label: t('about'), cls: 'main-nav-link--secondary' },
+    { key: 'faq', to: '/pages/faq', label: t('faq'), cls: 'main-nav-link--secondary' },
+  ].filter(Boolean),
+)
+
+// Links that don't fit the header row move, from the end, into the tools menu.
+// The burger menu on narrow screens always lists everything.
+const siteHeader = ref(null)
+const mainNav = ref(null)
+const navOverflow = ref(0)
+const overflowNavItems = computed(() =>
+  navOverflow.value ? navItems.value.slice(navItems.value.length - navOverflow.value) : [],
+)
+let fitNavRun = 0
+let headerResizeObserver = null
+
+function navContentWidth(nav) {
+  const links = [...nav.children].filter((el) => el.offsetWidth > 0)
+  const gap = parseFloat(getComputedStyle(nav).columnGap) || 0
+  return links.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) + gap * Math.max(0, links.length - 1)
+}
+
+async function fitNav() {
+  const run = ++fitNavRun
+  if (!window.matchMedia('(min-width: 821px)').matches) {
+    navOverflow.value = 0
+    return
+  }
+  navOverflow.value = 0
+  await nextTick()
+  const max = navItems.value.length - 1
+  while (run === fitNavRun && mainNav.value && navOverflow.value < max) {
+    if (navContentWidth(mainNav.value) <= mainNav.value.clientWidth + 0.5) break
+    navOverflow.value += 1
+    await nextTick()
+  }
+}
+
+// Observe the header, not the nav: the nav width itself changes as links move.
+watch(siteHeader, (el) => {
+  headerResizeObserver?.disconnect()
+  if (!el || typeof ResizeObserver === 'undefined') return
+  headerResizeObserver = new ResizeObserver(() => fitNav())
+  headerResizeObserver.observe(el)
+})
+
+// Labels change with language and counts; the user menu takes room once signed in.
+watch(
+  () => [navItems.value.map((item) => item.label).join('|'), currentUser.value?.id ?? null],
+  () => fitNav(),
+  { flush: 'post' },
 )
 
 function loadSitePhotoCount() {
@@ -547,6 +611,8 @@ onMounted(async () => {
     if (document.visibilityState === 'visible') resetUiOverlays()
   })
   resetUiOverlays()
+  // Widths change once web fonts arrive.
+  document.fonts?.ready.then(() => fitNav())
 })
 
 router.afterEach(() => {
@@ -561,6 +627,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('hinyerevan:open-facebook', handleOpenFacebook)
   window.removeEventListener('hinyerevan:photos-changed', loadSitePhotoCount)
   window.removeEventListener('pageshow', resetUiOverlays)
+  headerResizeObserver?.disconnect()
   clearInterval(resendTimer)
 })
 </script>
@@ -568,7 +635,7 @@ onBeforeUnmount(() => {
 <template>
   <DevAuthGate v-if="devAuthRequired && !devAuthOk" @authenticated="onDevAuthOk" />
   <div v-else class="app-shell" :class="{ 'app-shell--home-map': isHomeMap }">
-    <header class="site-header notranslate">
+    <header ref="siteHeader" class="site-header notranslate" :class="{ 'has-nav-overflow': navOverflow > 0 }">
       <div class="site-header-inner">
         <button type="button" class="brand" @click="handleBrandClick">
           <img class="brand-logo" :src="siteLogo" alt="HinYerevan" />
@@ -579,20 +646,17 @@ onBeforeUnmount(() => {
         </button>
 
         <div class="header-menu" :class="{ open: menuOpen }">
-          <nav class="main-nav" aria-label="Primary navigation">
-            <RouterLink class="main-nav-link main-nav-link--photos" to="/photos" @click="closeMenu">{{ photosNavLabel }}</RouterLink>
+          <nav ref="mainNav" class="main-nav" aria-label="Primary navigation">
             <RouterLink
-              v-if="videosNavLabel"
-              class="main-nav-link main-nav-link--videos"
-              :to="{ path: '/photos', query: { media: 'video' } }"
+              v-for="(item, index) in navItems"
+              :key="item.key"
+              class="main-nav-link"
+              :class="[item.cls, { 'is-overflow': index >= navItems.length - navOverflow }]"
+              :to="item.to"
               @click="closeMenu"
             >
-              {{ videosNavLabel }}
+              {{ item.label }}
             </RouterLink>
-            <RouterLink class="main-nav-link" to="/photos/random" @click="closeMenu">{{ t('randomPhoto') }}</RouterLink>
-            <RouterLink class="main-nav-link main-nav-link--secondary" to="/news" @click="closeMenu">{{ t('news') }}</RouterLink>
-            <RouterLink class="main-nav-link main-nav-link--secondary" to="/pages/aboutus" @click="closeMenu">{{ t('about') }}</RouterLink>
-            <RouterLink class="main-nav-link main-nav-link--secondary" to="/pages/faq" @click="closeMenu">{{ t('faq') }}</RouterLink>
           </nav>
 
           <div class="header-tools">
@@ -603,7 +667,7 @@ onBeforeUnmount(() => {
               </div>
               <button class="nav-button header-action" type="button" @click="requireAuthForUpload">{{ t('addPhoto') }}</button>
             </div>
-            <HeaderToolsMenu @add-photo="requireAuthForUpload" />
+            <HeaderToolsMenu :links="overflowNavItems" @add-photo="requireAuthForUpload" />
             <HeaderUserMenu v-if="currentUser" :user="currentUser" @close="closeMenu" />
             <button v-else class="button button-small" type="button" @click="openAuth('login')">{{ t('signIn') }}</button>
           </div>
@@ -1251,6 +1315,14 @@ html.home-map-page,
     .brand-text small {
       display: none;
     }
+  }
+
+  .main-nav a.main-nav-link.is-overflow {
+    display: none;
+  }
+
+  .site-header.has-nav-overflow .header-tools-menu {
+    display: block;
   }
 
   @container site-header (max-width: 1380px) {
