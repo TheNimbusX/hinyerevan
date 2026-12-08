@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.hinyerevan.app",
+      "sha256_cert_fingerprints": [
+        "3F:C2:DC:ED:BF:35:CC:8F:B8:78:60:2F:79:5A:6B:5A:B7:2D:BD:DF:84:7B:5A:12:B1:C5:C2:2D:56:2D:FA:89"
+      ]
+    }
+  }
+]
